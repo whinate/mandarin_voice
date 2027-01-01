@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Listen Test</string>
+    <string name="a11y_label">Listen Test</string>
+    <string name="a11y_description">Lets Listen Test keep hearing your microphone while another app is on a call. It does not read the screen or any other app\'s content, and it has no internet access.</string>
+</resources>
