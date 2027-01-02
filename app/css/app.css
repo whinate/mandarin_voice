@@ -194,13 +194,23 @@ nav a[aria-current="page"] { color: var(--accent); background: var(--soft); }
 
 .verdict { display: flex; flex-direction: column; gap: 12px; }
 .syls.small .py { font-size: 22px; }
-.part { font-size: 11px; font-weight: 600; border-radius: 6px; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); }
+.contour { width: 48px; height: 40px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.contour .ideal { stroke-width: 6; opacity: 0.22; }
+.legend, .early { font-size: 12px; color: var(--muted); }
+.early { border-top: 1px solid var(--line); padding-top: 10px; }
+.early b { color: var(--ink); }
+.part { white-space: nowrap; font-size: 11px; font-weight: 600; border-radius: 6px; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); }
 .part.ok { color: var(--good); border-color: var(--good); }
 .part.miss { color: #fff; background: var(--bad); border-color: var(--bad); }
-.part.unsure, .part.variant { color: var(--warn); border-color: var(--warn); }
+.part.unsure { color: var(--warn); border-color: var(--warn); }
+.part.variant { color: var(--good); border-color: var(--good); border-style: dashed; }
+.part.none { display: none; }
 .fixes { display: flex; flex-direction: column; gap: 8px; }
 .fixes li { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 10px; padding: 10px 12px; font-size: 15px; }
-.fixes li.unsure { border-left-color: var(--warn); }
+.fixes li { display: flex; flex-direction: column; gap: 2px; }
+.fixes li b { font-family: var(--font-py); font-weight: 600; }
+.fixes li.unsure, .fixes li.shape { border-left-color: var(--warn); }
+.fixes li.variant { border-left-color: var(--good); }
 .allok { color: var(--good); font-weight: 600; text-align: center; }
 
 /* Weak points */

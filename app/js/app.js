@@ -1,11 +1,11 @@
 import { UNITS } from './curriculum.js';
 import { parsePhrase, tagsFor, hasHan, hanChars } from './pinyin.js';
 import { MicSource, takeFromBlob, checkTake, pitchTrack } from './audio.js';
-import { loadScorer, scorerState, score, verdict } from './scorer.js';
+import { loadScorer, scorerState, scorerLoadMs, score, verdict } from './scorer.js';
 import { TONES, TONE_NAMES, PAIRS, ERRORS, WARNINGS, initialTip, finalTip, toneErrorAdvice } from './coaching.js';
 import { store } from './store.js';
 
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.2.0';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -178,8 +178,16 @@ function renderDrills() {
       </section>`).join('')}
     <footer class="foot">
       <label class="check"><input type="checkbox" id="show-hanzi" ${store.settings.hanzi ? 'checked' : ''}> Show characters under the pinyin</label>
+      <p>${gradingStatus()}</p>
       <p>Version ${APP_VERSION}</p>
     </footer>`;
+}
+
+function gradingStatus() {
+  const st = scorerState();
+  if (st === 'ready') return 'Automatic grading is on (early version).';
+  if (st === 'loading') return 'Getting the grading model, about 31 MB the first time…';
+  return 'Automatic grading is not available here. You rate each take yourself.';
 }
 
 function renderWeak() {
@@ -196,7 +204,9 @@ function renderWeak() {
       <h1>Weak points</h1>
       <p class="sub">Sounds you have missed most, weakest first</p>
     </header>
-    <p class="notice">These numbers come from your own "Matched it" and "Not yet" answers. They will come from automatic grading once it is connected.</p>
+    <p class="notice">${scorerState() === 'ready'
+      ? 'These numbers come from the automatic grading, which is an early version and sometimes wrong, and from your own answers where a take could not be graded.'
+      : 'These numbers come from your own "Matched it" and "Not yet" answers while automatic grading is not available.'}</p>
     ${any ? `<button class="primary wide" id="practise-weak">Practise my weakest sounds</button>` : `
       <div class="empty"><p>Nothing here yet. Work through a drill and every tone, consonant and vowel you practise will show up here with how often you matched it.</p>
       <a class="primary" href="#drills">Go to drills</a></div>`}
@@ -336,7 +346,7 @@ function renderSession() {
       ${s.error ? `<p class="notice err">${esc(s.error)}</p>` : ''}
       <div class="actions rec-row">
         <button class="rec ${s.phase === 'recording' ? 'live' : ''}" id="rec" ${s.phase === 'working' ? 'disabled' : ''}>
-          <span class="dot"></span>${s.phase === 'recording' ? 'Stop' : s.phase === 'working' ? 'Listening back…' : 'Record'}
+          <span class="dot"></span>${s.phase === 'recording' ? 'Stop' : s.phase === 'working' ? esc(s.workLabel || 'Listening back…') : 'Record'}
         </button>
         ${canSpeak && item.hz ? `<button class="ghost" id="hear">Hear it<small>device voice</small></button>` : ''}
         <label class="ghost file">Use a file<small>audio recording</small><input type="file" id="file" accept="audio/*" hidden></label>
@@ -352,7 +362,9 @@ function feedbackHtml(item, tips, auto) {
   if (auto && s.result) body = autoFeedback(item, s.result);
   else if (s.rated === null) {
     body = `
-      <p class="notice">Automatic grading is not connected yet, so there is no verdict here. Play your take, compare the pitch line with the tone shapes above, and judge it yourself.</p>
+      <p class="notice">${auto
+        ? 'This take could not be graded. Play it back, compare the pitch line with the tone shapes above, and judge it yourself, or record again.'
+        : 'Automatic grading is not available here, so there is no verdict. Play your take, compare the pitch line with the tone shapes above, and judge it yourself.'}</p>
       <div class="rate">
         <button class="miss" id="rate-miss">Not yet</button>
         <button class="ok" id="rate-ok">Matched it</button>
@@ -373,7 +385,7 @@ function feedbackHtml(item, tips, auto) {
       <audio controls src="${s.take.url}" id="player"></audio>
       <figure class="pitch">
         <canvas id="pitch" width="640" height="220"></canvas>
-        <figcaption>The pitch of your voice in this take, measured on your phone. Up is higher.</figcaption>
+        <figcaption>The pitch of your voice in this take, measured on your phone. Up is higher.${s.result ? ' The labels show where each syllable was heard.' : ''}</figcaption>
       </figure>
       ${warn}
     </section>
@@ -381,27 +393,64 @@ function feedbackHtml(item, tips, auto) {
     ${s.rated === null && !(auto && s.result) ? `<div class="actions one"><button class="ghost" id="again">Record again</button></div>` : ''}`;
 }
 
-/** Real results from the scorer, in the shape of scoring-interface.md v0.1. */
+/** One syllable's pitch as the scorer heard it (five points), over the faint target shape. */
+function contour(tone, last, pitch) {
+  const ideal = {
+    1: 'M6 9H42', 2: 'M6 22L42 8', 3: last ? 'M6 27L22 34L42 26' : 'M6 27L42 34', 4: 'M6 8L42 34', 5: '',
+  }[tone] || '';
+  const y = (v) => Math.max(3, Math.min(37, 20 - v * 7));
+  const heard = pitch ? `<polyline points="${pitch.map((v, i) => `${6 + i * 9},${y(v).toFixed(1)}`).join(' ')}"/>` : '';
+  return `<svg class="contour" viewBox="0 0 48 40" aria-hidden="true"><path class="ideal" d="${ideal}"/>${heard}</svg>`;
+}
+
+const quote = (v) => `"${showFinal(v)}"`;
+
+/** Heading and advice for one flagged, unsure or variant part. */
+function partNote(syl, name, p, v) {
+  const like = v === 'unsure' ? 'may have sounded like' : 'sounded like';
+  if (v === 'variant') {
+    const what = name === 'tone' ? `tone ${p.expected} ${like} tone ${p.heard}` : `${quote(p.expected)} ${like} ${quote(p.heard)}`;
+    return { v, head: `${syl.written} · ${what}`.replace(/tone 5/g, 'a neutral tone'), text: 'That is normal in Taiwan Mandarin, so it counts as right.' };
+  }
+  if (name === 'tone') {
+    return { v, head: `${syl.written} · tone ${p.expected} ${like} tone ${p.heard}`.replace(/tone 5/g, 'a neutral tone'), text: ERRORS[p.error] || (TONES[p.expected] ? TONES[p.expected].fix : '') };
+  }
+  let head;
+  if (!p.expected) head = `an extra ${quote(p.heard)} was heard at the start`;
+  else if (!p.heard) head = `the ${name === 'initial' ? 'first sound' : 'vowel'} ${quote(p.expected)} was not heard`;
+  else head = `${quote(p.expected)} ${like} ${quote(p.heard)}`;
+  const group = (name === 'initial' ? initialTip(p.expected) : finalTip(p.expected))[0];
+  return { v, head: `${syl.written} · ${head}`, text: ERRORS[p.error] || (group ? group.fix : '') };
+}
+
+/** Real results from the scorer (scoring interface v0.2). */
 function autoFeedback(item, result) {
   const syls = item.syls.filter((x) => !x.bad);
   const notes = [];
   const cells = result.syllables.map((r, i) => {
     const syl = syls[i]; if (!syl) return '';
-    const parts = [['initial', r.initial], ['final', r.final], ['tone', r.tone]].map(([name, p]) => {
+    const parts = [['initial', 'start', r.initial], ['final', 'vowel', r.final], ['tone', 'tone', r.tone]].map(([name, label, p]) => {
+      if (name === 'initial' && !syl.initial && verdict(p) === 'ok') return '';
       const v = verdict(p);
-      if (v === 'miss' || v === 'unsure') {
-        const advice = name === 'tone' ? toneErrorAdvice(p.error, p.expected) : (ERRORS[p.error] || '');
-        notes.push({ v, text: `${syl.written}: ${name} sounded like ${name === 'tone' ? `tone ${p.heard}` : p.heard || 'nothing'}${v === 'unsure' ? ' (not sure)' : ''}. ${advice}` });
-      }
-      return `<span class="part ${v}">${name}</span>`;
+      if (v === 'miss' || v === 'unsure' || v === 'variant') notes.push(partNote(syl, name, p, v));
+      else if (name === 'tone' && v === 'ok' && p.shape && ERRORS[p.shape]) notes.push({ v: 'shape', head: `${syl.written} · right tone, but the shape could be clearer`, text: ERRORS[p.shape] });
+      const mark = { ok: '✓', variant: '✓', miss: '✗', unsure: '?', none: '' }[v];
+      return `<span class="part ${v}">${label} ${mark}</span>`;
     }).join('');
-    return `<div class="syl t${syl.said}"><span class="py">${esc(syl.written)}</span>${parts}</div>`;
+    return `<div class="syl t${syl.said}">${contour(syl.said, syl.last, r.tone && r.tone.pitch)}<span class="py">${esc(syl.written)}</span>${parts}</div>`;
   }).join('');
-  const warns = (result.warnings || []).map((w) => `<p class="notice err">${esc(WARNINGS[w] || w)}</p>`).join('');
+  const warns = (result.warnings || []).filter((w) => !session.take.warnings.includes(w)).map((w) => `<p class="notice err">${esc(WARNINGS[w] || w)}</p>`).join('');
   const clean = !notes.some((n) => n.v === 'miss');
+  const order = { miss: 0, unsure: 1, shape: 2, variant: 3 };
+  notes.sort((x, y) => order[x.v] - order[y.v]);
   return `
-    <section class="verdict"><div class="syls small">${cells}</div>${warns}
-      ${notes.length ? `<ul class="fixes">${notes.map((n) => `<li class="${n.v}">${esc(n.text)}</li>`).join('')}</ul>` : '<p class="allok">Every sound and tone matched.</p>'}
+    <section class="verdict">
+      <div class="syls small">${cells}</div>
+      <p class="legend">Bold line: your pitch on each syllable. Faint line: the target shape.</p>
+      ${warns}
+      ${clean ? `<p class="allok">${notes.some((n) => n.v === 'unsure') ? 'Nothing clearly wrong.' : 'Every sound and tone matched.'}</p>` : ''}
+      ${notes.length ? `<ul class="fixes">${notes.map((n) => `<li class="${n.v}"><b>${esc(n.head)}</b>${n.text ? `<span>${esc(n.text)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+      <p class="early"><b>Early grading.</b> It learned from native speakers, mostly with a mainland accent, and has not been tested on learners or Taiwan speakers yet. It will sometimes flag a sound you said correctly, so trust your ear and try again if a verdict looks off.</p>
     </section>
     <div class="actions two">
       <button class="ghost" id="again">Try again</button>
@@ -494,12 +543,24 @@ async function acceptTake(take) {
   take.f0 = pitchTrack(take.pcm);
   s.take = take; s.result = null; s.rated = null;
   const item = s.queue[0];
-  if (scorerState() === 'ready' && !take.warnings.includes('too_short')) {
-    try {
-      s.result = await score({ pcm: take.pcm, syls: item.syls, hanzi: hanChars(item.hz) });
-      if (s.result) recordAuto(item, s.result);
-    } catch (e) { s.result = null; }
+  if (scorerState() === 'loading') {
+    s.workLabel = 'Getting the grading model (first time only)…'; render();
+    await loadScorer();
   }
+  if (scorerState() === 'ready' && !take.warnings.includes('too_short')) {
+    s.workLabel = 'Grading…'; render();
+    let result = await score({ pcm: take.pcm, syls: item.syls, hanzi: hanChars(item.hz), speakerPitchHz: store.settings.pitchHz || null });
+    if (session !== s || s.take !== take) return; // the person moved on while it was grading
+    if (result && (result.warnings || []).includes('could_not_align')) {
+      take.warnings.push('could_not_align'); result = null;
+    }
+    if (result) {
+      if (result.speaker_pitch_hz && result.syllables.length > 1) store.setSetting('pitchHz', result.speaker_pitch_hz);
+      recordAuto(item, result);
+    }
+    s.result = result;
+  }
+  s.workLabel = '';
   s.phase = 'feedback';
   render();
 }
@@ -550,7 +611,20 @@ function drawPitch() {
   const y = (s) => (H - padB) - ((s - lo) / (hi - lo)) * (H - padB - 10);
   g.strokeStyle = css.getPropertyValue('--line'); g.lineWidth = 1;
   for (let k = 0; k <= 4; k++) { const yy = 10 + (k / 4) * (H - padB - 10); g.beginPath(); g.moveTo(padL, yy); g.lineTo(W - padL, yy); g.stroke(); }
-  g.fillText(`${((b - a) / 100).toFixed(1)} s`, W - 70, H - 2);
+  if (!session.result) g.fillText(`${((b - a) / 100).toFixed(1)} s`, W - 70, H - 2);
+  const res = session.result;
+  if (res) {
+    const syls = session.queue[0].syls.filter((q) => !q.bad);
+    g.textAlign = 'center';
+    res.syllables.forEach((r, i) => {
+      if (r.start == null || r.end == null || !syls[i]) return;
+      const x0 = x(r.start * 100); const x1 = x(r.end * 100);
+      if (i % 2 === 0) { g.globalAlpha = 0.06; g.fillStyle = css.getPropertyValue('--ink'); g.fillRect(x0, 10, x1 - x0, H - padB - 10); g.globalAlpha = 1; }
+      g.fillStyle = css.getPropertyValue('--muted');
+      if (res.syllables.length <= 8) g.fillText(syls[i].written, (x0 + x1) / 2, H - 2);
+    });
+    g.textAlign = 'start';
+  }
   g.strokeStyle = css.getPropertyValue('--accent'); g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
   let open = false;
   g.beginPath();
@@ -626,7 +700,7 @@ document.addEventListener('submit', (e) => {
 window.addEventListener('hashchange', () => { if (!session) render(); });
 
 render();
-loadScorer().then((st) => { if (st === 'ready' && !session) render(); });
+loadScorer().then(() => { if (!session) render(); });
 
 // Installed copy: fetch updates in the background. Not available inside a sandboxed frame.
 try {

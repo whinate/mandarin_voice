@@ -170,11 +170,10 @@ export function toneErrorAdvice(code, expected) {
 export const WARNINGS = {
   too_quiet: 'The recording was very quiet. Hold the phone closer and try again.',
   clipped: 'The recording was too loud and distorted. Move the phone back a little.',
-  too_noisy: 'There was a lot of background noise. A quieter spot will give better feedback.',
   too_short: 'The recording was too short to hear anything. Try again.',
   extra_syllables: 'More syllables were heard than the prompt has.',
   missing_syllables: 'Fewer syllables were heard than the prompt has.',
-  could_not_align: 'The recording could not be matched to the prompt. Try again, a little slower.',
+  could_not_align: 'The recording could not be matched to the words on the card. Try again, a little slower.',
 };
 
 export const initialTip = (ini) => INITIALS.filter((g) => g.keys.includes(ini));
