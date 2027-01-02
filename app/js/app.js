@@ -450,7 +450,7 @@ function autoFeedback(item, result) {
       ${warns}
       ${clean ? `<p class="allok">${notes.some((n) => n.v === 'unsure') ? 'Nothing clearly wrong.' : 'Every sound and tone matched.'}</p>` : ''}
       ${notes.length ? `<ul class="fixes">${notes.map((n) => `<li class="${n.v}"><b>${esc(n.head)}</b>${n.text ? `<span>${esc(n.text)}</span>` : ''}</li>`).join('')}</ul>` : ''}
-      <p class="early"><b>Early grading.</b> It learned from native speakers, mostly with a mainland accent, and has not been tested on learners or Taiwan speakers yet. It will sometimes flag a sound you said correctly, so trust your ear and try again if a verdict looks off.</p>
+      <p class="early"><b>Early grading.</b> It learned from native speakers in Taiwan and mainland China and has not been tested on learners yet. It will sometimes flag a sound you said correctly, so trust your ear and try again if a verdict looks off.</p>
     </section>
     <div class="actions two">
       <button class="ghost" id="again">Try again</button>
