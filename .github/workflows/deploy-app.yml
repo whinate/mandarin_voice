@@ -31,6 +31,8 @@ jobs:
           cp -r app/. _site/
           # The in-browser scorer, once it exists, is served beside the app.
           if [ -d scoring-model/web ]; then cp -r scoring-model/web _site/scoring-model; fi
+          # The scorer's 12 MB encoder and the ONNX WebAssembly runtime are not kept in git.
+          if [ -f scoring-model/web/fetch-assets.sh ]; then bash scoring-model/web/fetch-assets.sh _site/scoring-model; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
