@@ -1,0 +1,7 @@
+{
+  "name": "mandarin-scorer-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node test.mjs" },
+  "devDependencies": { "onnxruntime-node": "^1.24.0", "puppeteer-core": "^24.0.0" }
+}

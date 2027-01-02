@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>scorer test</title><pre id="out">running</pre>
+<script type="module">
+const out = document.getElementById('out');
+try {
+  const t0 = performance.now();
+  const { createScorer } = await import('./scorer.js');
+  const sc = await createScorer();
+  const load = performance.now() - t0;
+  const ref = await (await fetch('./cases/ref.json')).json();
+  const rows = []; let n = 0, okAgree = 0, maxd = 0;
+  for (const c of ref) {
+    const audio = new Float32Array(await (await fetch(`./cases/case_${c.file}.f32`)).arrayBuffer());
+    const t = performance.now(); const r = await sc.score({ audio, sampleRate: 16000, target: c.target, accent: 'tw' }); const ms = Math.round(performance.now() - t);
+    const a = r.syllables, b = c.result.syllables;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) for (const p of ['initial', 'final', 'tone']) { n++; if (a[i][p].ok === b[i][p].ok && a[i][p].heard === b[i][p].heard) okAgree++; maxd = Math.max(maxd, Math.abs(a[i][p].confidence - b[i][p].confidence)); }
+    rows.push({ name: c.name, syll: a.length, ms, audio_s: +c.dur.toFixed(1) });
+  }
+  out.textContent = JSON.stringify({ done: true, load_ms: Math.round(load), n, okAgree, maxConfDiff: maxd, rows, isolated: self.crossOriginIsolated, threads: navigator.hardwareConcurrency });
+} catch (e) { out.textContent = JSON.stringify({ done: true, error: String(e), stack: e.stack }); }
+</script>
