@@ -382,15 +382,22 @@ export async function createScorer({ ort, modelBaseUrl, base, meta, sessionOptio
     else {
       syls = target.map((t) => [t.initial, t.final, Number(t.tone)]);
       hanzi = target.map((t) => t.hanzi); if (!hanzi.every(Boolean)) hanzi = null;
-      const bad = syls.filter((s) => !candIndex.has(`${s[0]}|${s[1]}|${s[2]}`));
-      if (bad.length) throw new Error(`unknown syllable(s): ${JSON.stringify(bad)}`);
+      if (heardCount === 0) warnings.push('could_not_align');
       if (heardCount >= syls.length + 2 || heardCount > 1.5 * syls.length + 1) warnings.push('extra_syllables');
       if (heardCount <= syls.length - 2 || heardCount < 0.6 * syls.length - 0.5) warnings.push('missing_syllables');
     }
-    const toks = [], spans = [], cidx = syls.map((s) => candIndex.get(`${s[0]}|${s[1]}|${s[2]}`));
+    // The base model has no neutral-tone unit for some finals (e.g. xie5). Then it scores the syllable with
+    // another tone as a stand-in, and the tone verdict comes from our own model alone.
+    const proxy = [], cidx = syls.map((s) => {
+      let ci = candIndex.get(`${s[0]}|${s[1]}|${s[2]}`);
+      if (ci != null) { proxy.push(false); return ci; }
+      if (s[2] === 5) for (const t of [4, 1, 2, 3]) { ci = candIndex.get(`${s[0]}|${s[1]}|${t}`); if (ci != null) break; }
+      if (ci == null) throw new Error(`unknown syllable(s): ${JSON.stringify([s])}`);
+      proxy.push(true); return ci;
+    });
+    const toks = [], spans = [];
     for (const ci of cidx) { const c = cands[ci], s0 = toks.length; toks.push(c[3]); if (c[4] >= 0) toks.push(c[4]); spans.push([s0, toks.length]); }
     const { fr, total } = await align(encD, T, toks);
-    if (total / Math.max(1, toks.length) < -4.0) warnings.push('could_not_align');
     // pitch features
     const pt = trackPitch(wav); let ref = 150; { const v = []; for (let i = 0; i < pt.n; i++) if (pt.f0[i] > 0) v.push(pt.f0[i]); if (v.length >= 5) { v.sort((x, y) => x - y); ref = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2; } }
     let rmsMax = -Infinity; for (let i = 0; i < pt.n; i++) rmsMax = Math.max(rmsMax, pt.rms[i]);
@@ -442,6 +449,7 @@ export async function createScorer({ ort, modelBaseUrl, base, meta, sessionOptio
       const heardT = argmax(ht) + 1;
       const pHeardT = Math.exp(wAm * Math.log(r.ptn[heardT - 1] + 1e-6) + (1 - wAm) * Math.log(ht[heardT - 1] + 1e-6));
       pExpT = acc.has(heardT) ? Math.min(1, pExpT) : pExpT / Math.max(1e-6, pExpT + pHeardT);
+      if (proxy[i]) pExpT = Math.min(1, hacc);
       const parts = {};
       for (const [part, exp, probs, labels] of [['initial', s[0], pi, inis], ['final', s[1], pfn, fins]]) {
         const pe = probs[labels.indexOf(exp)], heard = labels[argmax(probs)];

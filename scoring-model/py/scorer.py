@@ -163,12 +163,18 @@ class Scorer:
             syls = [(t["initial"], t["final"], int(t["tone"])) if isinstance(t, dict) else tuple(t) for t in target]
             hanzi = [t.get("hanzi") for t in target] if isinstance(target[0], dict) else None
             if hanzi and not all(hanzi): hanzi = None
-            bad = [s for s in syls if s not in self.cidx]
-            if bad: raise ValueError(f"unknown syllable(s): {bad}")
-        res, info = self.score(wav, syls); enc = info["enc"]; T = len(enc)
-        if info["align_logp"] / max(1, info["ntok"]) < -4.0: warnings.append("could_not_align")
+        # The base model has no neutral-tone unit for some finals (e.g. xie5). Then it scores the syllable
+        # with another tone as a stand-in, and the tone verdict comes from our own model alone.
+        am_syls = []; proxy = []
+        for sy in syls:
+            if sy in self.cidx: am_syls.append(sy); proxy.append(False); continue
+            alt = next(((sy[0], sy[1], t) for t in (4, 1, 2, 3) if (sy[0], sy[1], t) in self.cidx), None) if sy[2] == 5 else None
+            if alt is None: raise ValueError(f"unknown syllable(s): {[sy]}")
+            am_syls.append(alt); proxy.append(True)
+        res, info = self.score(wav, am_syls); enc = info["enc"]; T = len(enc)
         if not free:
             nh = len(self.free_decode(wav))
+            if nh == 0: warnings.append("could_not_align")
             if nh >= len(syls) + 2 or nh > 1.5 * len(syls) + 1: warnings.append("extra_syllables")
             if nh <= len(syls) - 2 or nh < 0.6 * len(syls) - 0.5: warnings.append("missing_syllables")
         pf, ref, f0 = pitch_feats(wav, T, None)
@@ -185,7 +191,9 @@ class Scorer:
             pi = self._fuse(pi, hi); pfn = self._fuse(pfn, hf)
             # tone: head judges the surface (sandhi-applied) tone, base model the citation tone
             acc = surf[i]
-            if ht is not None:
+            if ht is not None and proxy[i]:
+                heard_t = int(ht.argmax()) + 1; p_exp_t = float(min(1.0, sum(ht[t - 1] for t in acc)))
+            elif ht is not None:
                 p_exp_t = float(np.exp(self.w_am * np.log(pt_am[s[2] - 1] + 1e-6) + (1 - self.w_am) * np.log(sum(ht[t - 1] for t in acc) + 1e-6)))
                 heard_t = int(ht.argmax()) + 1
                 p_heard_t = float(np.exp(self.w_am * np.log(pt_am[heard_t - 1] + 1e-6) + (1 - self.w_am) * np.log(ht[heard_t - 1] + 1e-6)))

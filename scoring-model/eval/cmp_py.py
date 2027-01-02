@@ -17,6 +17,7 @@ for k in (() if SMALL else (7, 40, 90)):
 for n in (('ma3', 'zhuang1', 'qu4') if SMALL else ('ma3', 'zhuang1', 'qu4', 'shi2', 'er2', 'xue2')):
     x = load(f'/tmp/dl/pinyinmp3/mp3-chinese-pinyin-sound-master/mp3/{n.replace("ü","v")}.mp3'); x = x - x.mean(); x = np.concatenate([np.zeros(4800, np.float32), x, np.zeros(4800, np.float32)])
     import pinyin as P; s = P.parse(n); cases.append((n, x, [dict(hanzi=None, initial=s[0], final=s[1], tone=s[2])]))
+    if n == 'qu4': cases.append(('qu4_as_qu5', x, [dict(hanzi=None, initial='q', final='ü', tone=5)]))
     if n == 'ma3': cases.append(('ma3_as_ma2', x, [dict(hanzi=None, initial='m', final='a', tone=2)])); cases.append(('ma3_free', x, None))
 out = []
 for name, x, tg in cases:
