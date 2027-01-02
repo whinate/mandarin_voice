@@ -162,17 +162,21 @@ export const ERRORS = {
   neutral_too_long: 'Too long and heavy. Make it short and light.',
 };
 
-export function toneErrorAdvice(code, expected) {
-  if (ERRORS[code]) return ERRORS[code];
-  return TONES[expected] ? TONES[expected].fix : '';
+const TONE_SOUND = { 1: 'high and flat', 2: 'rising', 3: 'low', 4: 'falling', 5: 'short and light' };
+
+/** Advice when tone `expected` was heard as tone `heard`. */
+export function toneErrorAdvice(expected, heard) {
+  const t = TONES[expected];
+  if (!t) return '';
+  return `It came out ${TONE_SOUND[heard] || 'different'}. ${t.how}`;
 }
 
 export const WARNINGS = {
   too_quiet: 'The recording was very quiet. Hold the phone closer and try again.',
   clipped: 'The recording was too loud and distorted. Move the phone back a little.',
   too_short: 'The recording was too short to hear anything. Try again.',
-  extra_syllables: 'More syllables were heard than the prompt has.',
-  missing_syllables: 'Fewer syllables were heard than the prompt has.',
+  extra_syllables: 'More syllables were heard than the card has, so this take was not graded. Try another take.',
+  missing_syllables: 'Fewer syllables were heard than the card has, so this take was not graded. Try another take.',
   could_not_align: 'The recording could not be matched to the words on the card. Try again, a little slower.',
 };
 

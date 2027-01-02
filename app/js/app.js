@@ -413,7 +413,7 @@ function partNote(syl, name, p, v) {
     return { v, head: `${syl.written} · ${what}`.replace(/tone 5/g, 'a neutral tone'), text: 'That is normal in Taiwan Mandarin, so it counts as right.' };
   }
   if (name === 'tone') {
-    return { v, head: `${syl.written} · tone ${p.expected} ${like} tone ${p.heard}`.replace(/tone 5/g, 'a neutral tone'), text: ERRORS[p.error] || (TONES[p.expected] ? TONES[p.expected].fix : '') };
+    return { v, head: `${syl.written} · tone ${p.expected} ${like} tone ${p.heard}`.replace(/tone 5/g, 'a neutral tone'), text: toneErrorAdvice(p.expected, p.heard) };
   }
   let head;
   if (!p.expected) head = `an extra ${quote(p.heard)} was heard at the start`;
@@ -551,9 +551,8 @@ async function acceptTake(take) {
     s.workLabel = 'Grading…'; render();
     let result = await score({ pcm: take.pcm, syls: item.syls, hanzi: hanChars(item.hz), speakerPitchHz: store.settings.pitchHz || null });
     if (session !== s || s.take !== take) return; // the person moved on while it was grading
-    if (result && (result.warnings || []).includes('could_not_align')) {
-      take.warnings.push('could_not_align'); result = null;
-    }
+    const ungraded = result && ['could_not_align', 'extra_syllables', 'missing_syllables'].find((w) => (result.warnings || []).includes(w));
+    if (ungraded) { take.warnings.push(ungraded); result = null; }
     if (result) {
       if (result.speaker_pitch_hz && result.syllables.length > 1) store.setSetting('pitchHz', result.speaker_pitch_hz);
       recordAuto(item, result);
