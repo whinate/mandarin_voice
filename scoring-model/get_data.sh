@@ -15,4 +15,9 @@ curl -fsSL -o $D/audiocmn/m.zip https://github.com/hugolpz/audio-cmn/archive/ref
 # mp3-chinese-pinyin-sound: 1,600 single syllables (speaker B) (public domain)
 curl -fsSL -o $D/pinyinmp3/m.zip https://github.com/davinfifield/mp3-chinese-pinyin-sound/archive/refs/heads/master.zip
 (cd $D/pinyinmp3 && unzip -q m.zip)
+# Common Voice zh-TW, Taiwanese speakers (CC0); Hugging Face may rate-limit anonymous downloads
+mkdir -p $D/cvtw
+for f in test-00000-of-00001 validated_without_test-00000-of-00003; do
+  curl -fsSL -o $D/cvtw/$f.parquet "https://huggingface.co/datasets/JacobLinCool/common_voice_19_0_zh-TW/resolve/main/data/$f.parquet"
+done
 echo "data ready in $D"

@@ -443,7 +443,7 @@ export async function createScorer({ ort, modelBaseUrl, base, meta, sessionOptio
     for (let i = 0; i < syls.length; i++) {
       const s = syls[i], r = info[i];
       const pi = fuse(r.pi, softmax(ho.ini.data, i * inis.length, inis.length)), pfn = fuse(r.pfn, softmax(ho.fin.data, i * fins.length, fins.length));
-      const ht = softmax(ho.tone.data, i * 5, 5), acc = surf[i];
+      const ht = softmax(ho.tone.data, i * 5, 5), acc = new Set([...surf[i], s[2]]); // citation tone always accepted
       let hacc = 0; for (const t of acc) hacc += ht[t - 1];
       let pExpT = Math.exp(wAm * Math.log(r.ptn[s[2] - 1] + 1e-6) + (1 - wAm) * Math.log(hacc + 1e-6));
       const heardT = argmax(ht) + 1;

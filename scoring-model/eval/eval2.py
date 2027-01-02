@@ -28,8 +28,8 @@ def rec(out, true, tgt, kinds, uid):
 def work(a):
     mode, d, seed, accent = a; sc = get(); rng = random.Random(seed)
     try:
-        if mode == 'fleurs':
-            x, sr = sf.read(d['wav'], dtype='float32'); true = [tuple(s) for s in d['syl']]; hz = list(d['text'])
+        if mode in ('fleurs', 'cvtw'):
+            x = sf.read(d['wav'], dtype='float32')[0] if d['wav'].endswith('.wav') else load(d['wav']); true = [tuple(s) for s in d['syl']]; hz = list(d['text'])
             tgt = list(true); kinds = [None] * len(true); i = rng.randrange(0, 6)
             while i < len(true):
                 al = alter(true[i], rng)
@@ -60,8 +60,8 @@ def report(R, label=""):
 if __name__ == "__main__":
     mode, outp, n, kw = sys.argv[1], sys.argv[2], int(sys.argv[3]), json.loads(sys.argv[4]); accent = sys.argv[5] if len(sys.argv) > 5 else "cn"
     KW.update(kw)
-    if mode == 'fleurs':
-        D = json.load(open('/tmp/work/fleurs_test.json')); random.Random(0).shuffle(D); D = D[:n]
+    if mode in ('fleurs', 'cvtw'):
+        D = json.load(open(f'/tmp/work/{mode}_test.json')); random.Random(0).shuffle(D); D = D[:n]
     elif mode == 'iso_a':
         D = [(f, re.sub(r'^cmn-', '', os.path.basename(f)[:-4])) for f in sorted(glob.glob('/tmp/dl/audiocmn/audio-cmn-master/64k/syllabs/*.mp3'))]
         D = [(f, m) for f, m in D if re.fullmatch(r'[a-z]+[1-4]', m)][:n]

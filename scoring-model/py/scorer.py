@@ -190,7 +190,7 @@ class Scorer:
             else: hi = hf = ht = None
             pi = self._fuse(pi, hi); pfn = self._fuse(pfn, hf)
             # tone: head judges the surface (sandhi-applied) tone, base model the citation tone
-            acc = surf[i]
+            acc = surf[i] | {s[2]}      # the citation tone is always accepted (a missed sandhi is not flagged yet)
             if ht is not None and proxy[i]:
                 heard_t = int(ht.argmax()) + 1; p_exp_t = float(min(1.0, sum(ht[t - 1] for t in acc)))
             elif ht is not None:

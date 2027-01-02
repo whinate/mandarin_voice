@@ -95,8 +95,9 @@ def evaluate(model, X, Y, K, name):
 if __name__ == "__main__":
     train_names = sys.argv[1].split(','); test_names = sys.argv[2].split(','); outp = sys.argv[3]; epochs = int(sys.argv[4]) if len(sys.argv) > 4 else 14
     texts = {}
-    for sp in ('train', 'dev', 'test'):
-        for d in json.load(open(f'/tmp/work/fleurs_{sp}.json')): texts[d['id'] + '_' + os.path.basename(d['wav'])] = d['text']
+    for sp in ('fleurs_train', 'fleurs_dev', 'fleurs_test', 'cvtw_train', 'cvtw_test'):
+        if not os.path.exists(f'/tmp/work/{sp}.json'): continue
+        for d in json.load(open(f'/tmp/work/{sp}.json')): texts[d['id'] + '_' + os.path.basename(d['wav'])] = d['text']
     X, Y, K, U = load(train_names, texts); print('train', len(X), {k: int((K == k).sum()) for k in set(K)})
     tests = {n: load([n], texts) for n in test_names}
     w = np.where(K == 'iso', 8.0, np.where(K == 'word', 2.0, 1.0)); w /= w.sum()
